@@ -29,6 +29,7 @@ install(PROGRAMS
   scripts/image_encoding_republisher.py
   scripts/image_flip_vertical.py
   scripts/image_preprocess.py
+  scripts/cloud_preprocess.py
   DESTINATION lib/${PROJECT_NAME}
 )
 ament_package()
