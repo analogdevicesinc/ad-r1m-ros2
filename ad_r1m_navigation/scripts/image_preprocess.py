@@ -20,6 +20,7 @@ are paired with an exact-time sync:
   not spent on pixels RTAB-Map would drop anyway (Vis/DepthAsMask).
 """
 
+import array
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
@@ -132,7 +133,8 @@ class ImagePreprocess(Node):
                 img = np.frombuffer(msg.data, dtype=dtype).reshape(msg.height, msg.width, channels)
 
             img_flipped = np.flipud(img)
-            out_msg.data = img_flipped.tobytes()
+            # array.array, not bytes: rclpy checks bytes element by element (~25 ms per 512 KB)
+            out_msg.data = array.array('B', img_flipped.tobytes())
         else:
             out_msg.data = msg.data
 
@@ -165,7 +167,8 @@ class ImagePreprocess(Node):
         out_msg.encoding = 'mono8'
         out_msg.is_bigendian = False
         out_msg.step = msg.width
-        out_msg.data = np.ascontiguousarray(self.log_lut[img]).tobytes()
+        # array.array, not bytes: rclpy checks bytes element by element (~25 ms per 512 KB)
+        out_msg.data = array.array('B', np.ascontiguousarray(self.log_lut[img]).tobytes())
         self.publisher.publish(out_msg)
 
 

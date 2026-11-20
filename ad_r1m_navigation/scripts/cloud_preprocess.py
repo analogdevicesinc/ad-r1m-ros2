@@ -7,6 +7,7 @@ frame, stamp) is preserved; no rotation is applied, the optical frame TF already
 models the inverted mount. RTAB-Map asserts in laserScanFromPointCloud() on the
 raw organized cloud when computing normals.
 """
+import array
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import PointCloud2, PointField
@@ -60,7 +61,8 @@ class CloudPreprocessNode(Node):
             out.is_bigendian = False
             out.point_step, out.row_step = 12, 12 * len(xyz)
             out.is_dense = True
-            out.data = np.ascontiguousarray(xyz, dtype=np.float32).tobytes()
+            # array.array, not bytes: rclpy checks bytes element by element (~25 ms per 512 KB)
+            out.data = array.array('B', np.ascontiguousarray(xyz, dtype=np.float32).tobytes())
             self.pub.publish(out)
         except Exception as e:
             self.get_logger().error(f'Preprocessing error: {e}')
