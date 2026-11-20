@@ -8,11 +8,22 @@ The ADTF3175D AB image is ~13-bit with most pixels below 100, so the plain
 /256 mono16->mono8 conversion RTAB-Map applies leaves it almost black and
 feature extraction fails. The mapping is fixed (not per-frame auto-exposure)
 so the same surface looks the same in every frame, which loop closure needs.
+
+Optional depth-based AB corrections (mono8 only, off by default). The driver publishes
+depth and AB from the same sensor frame with the same stamp and pixel grid, so they
+are paired with an exact-time sync:
+- range_compensation: AB falls off ~1/d^2, so the same surface is ~4x darker at 2 m
+  than at 1 m. AB * (d / range_ref)^2 approximates reflectivity, so a place looks the
+  same when revisited from another distance. d is clamped to [range_min, range_max]
+  so far, low-SNR pixels are not amplified without bound.
+- mask_invalid_depth: AB is set to 0 where depth is 0 (invalidated), so features are
+  not spent on pixels RTAB-Map would drop anyway (Vis/DepthAsMask).
 """
 
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
+import message_filters
 import numpy as np
 
 
@@ -25,6 +36,14 @@ class ImagePreprocess(Node):
         self.declare_parameter('flip_vertical', True)
         self.declare_parameter('target_encoding', '')  # Empty = keep original
         self.declare_parameter('ab_max', 8191)  # saturation value for mono8 log scaling
+        # Depth-based AB corrections (mono8 only), see module docstring
+        self.declare_parameter('depth_topic', '/cam1/depth_image')
+        self.declare_parameter('depth_scale', 0.001)  # depth units -> m (driver publishes mm)
+        self.declare_parameter('range_compensation', False)
+        self.declare_parameter('range_ref', 1.0)  # m, distance at which AB is left unchanged
+        self.declare_parameter('range_min', 0.3)
+        self.declare_parameter('range_max', 4.0)  # matches Vis/MaxDepth
+        self.declare_parameter('mask_invalid_depth', False)
 
         input_topic = self.get_parameter('input_topic').value
         output_topic = self.get_parameter('output_topic').value
@@ -35,17 +54,36 @@ class ImagePreprocess(Node):
         values = np.minimum(np.arange(65536, dtype=np.float64), ab_max)
         self.log_lut = (255.0 * np.log1p(values) / np.log1p(ab_max)).astype(np.uint8)
 
+        self.range_compensation = self.get_parameter('range_compensation').value
+        self.mask_invalid_depth = self.get_parameter('mask_invalid_depth').value
+        self.depth_scale = self.get_parameter('depth_scale').value
+        self.range_ref = self.get_parameter('range_ref').value
+        self.range_min = self.get_parameter('range_min').value
+        self.range_max = self.get_parameter('range_max').value
+        use_depth = self.target_encoding == 'mono8' and (
+            self.range_compensation or self.mask_invalid_depth)
+
         self.publisher = self.create_publisher(Image, output_topic, 10)
-        self.subscription = self.create_subscription(
-            Image,
-            input_topic,
-            self.image_callback,
-            10
-        )
+        if use_depth:
+            depth_topic = self.get_parameter('depth_topic').value
+            self.ab_sub = message_filters.Subscriber(self, Image, input_topic)
+            self.depth_sub = message_filters.Subscriber(self, Image, depth_topic)
+            # Same stamp on both (one sensor frame), so exact-time sync
+            self.sync = message_filters.TimeSynchronizer([self.ab_sub, self.depth_sub], 10)
+            self.sync.registerCallback(self.publish_log_scaled)
+        else:
+            self.subscription = self.create_subscription(
+                Image,
+                input_topic,
+                self.image_callback,
+                10
+            )
 
         self.get_logger().info(
             f'Preprocessing: {input_topic} -> {output_topic} '
-            f'(flip={self.flip_vertical}, encoding={self.target_encoding or "keep"})'
+            f'(flip={self.flip_vertical}, encoding={self.target_encoding or "keep"}'
+            + (f', depth={depth_topic}, range_compensation={self.range_compensation}, '
+               f'mask_invalid_depth={self.mask_invalid_depth}' if use_depth else '') + ')'
         )
 
     def image_callback(self, msg):
@@ -100,9 +138,23 @@ class ImagePreprocess(Node):
 
         self.publisher.publish(out_msg)
 
-    def publish_log_scaled(self, msg):
+    @staticmethod
+    def to_uint16(msg):
         dtype = np.dtype(np.uint16).newbyteorder('>' if msg.is_bigendian else '<')
-        img = np.frombuffer(msg.data, dtype=dtype).reshape(msg.height, msg.step // 2)[:, :msg.width]
+        return np.frombuffer(msg.data, dtype=dtype).reshape(msg.height, msg.step // 2)[:, :msg.width]
+
+    def publish_log_scaled(self, msg, depth_msg=None):
+        img = self.to_uint16(msg)
+        if depth_msg is not None:
+            depth = self.to_uint16(depth_msg)
+            if self.range_compensation:
+                d = np.clip(depth.astype(np.float32) * np.float32(self.depth_scale),
+                            self.range_min, self.range_max)
+                # No depth -> no estimate: leave the pixel unchanged (or masked below)
+                gain = np.where(depth == 0, np.float32(1.0), (d / np.float32(self.range_ref)) ** 2)
+                img = np.minimum(img * gain, 65535).astype(np.uint16)
+            if self.mask_invalid_depth:
+                img = np.where(depth == 0, 0, img).astype(np.uint16)
         if self.flip_vertical:
             img = np.flipud(img)
 

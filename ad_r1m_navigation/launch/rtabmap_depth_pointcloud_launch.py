@@ -28,6 +28,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 def generate_launch_description():
     # Launch arguments
@@ -45,7 +46,13 @@ def generate_launch_description():
             'output_topic': '/cam1/ab_processed',
             'target_encoding': 'mono8',  # log-scaled, see image_preprocess.py
             'ab_max': 8191,               # AB saturates at ~8190 (13-bit)
-            'flip_vertical': False  # optical frame TF already models the inverted mount
+            'flip_vertical': False,  # optical frame TF already models the inverted mount
+            # Opt-in depth-based corrections (see image_preprocess.py)
+            'depth_topic': '/cam1/depth_image',
+            'range_compensation': ParameterValue(
+                LaunchConfiguration('ab_range_compensation', default='false'), value_type=bool),
+            'mask_invalid_depth': ParameterValue(
+                LaunchConfiguration('ab_mask_invalid_depth', default='false'), value_type=bool),
         }],
         output='screen'
     )
@@ -168,6 +175,10 @@ def generate_launch_description():
         DeclareLaunchArgument('viz', default_value='false'),
         DeclareLaunchArgument('localization', default_value='false'),
         DeclareLaunchArgument('rpi_mode', default_value='false'),
+        DeclareLaunchArgument('ab_range_compensation', default_value='false',
+                              description='Scale AB by depth^2 (reflectivity-like image)'),
+        DeclareLaunchArgument('ab_mask_invalid_depth', default_value='false',
+                              description='Zero AB pixels with invalid (0) depth'),
         ab_preprocess,
         cloud_preprocess,
         rtabmap_node,

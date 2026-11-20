@@ -27,6 +27,7 @@
   <!-- Python dependencies for image republisher -->
   <exec_depend>rclpy</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>message_filters</exec_depend>
 
   <!-- Navigation Dependencies -->
   <exec_depend>nav2_map_server</exec_depend>
