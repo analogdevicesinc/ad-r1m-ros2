@@ -76,7 +76,7 @@
                     <bias_stddev>0.001</bias_stddev>
                 </noise></y>
                 <z><noise type="gaussian">
-                    <mean>-9.81</mean>    <!-- Offset by gravitational acceleration -->
+                    <mean>0.0</mean>    <!-- Offset by gravitational acceleration -->
                     <stddev>1.7e-2</stddev>
                     <bias_mean>0.0</bias_mean>  <!-- Reduced bias -->
                     <bias_stddev>0.0</bias_stddev>  <!-- Removed bias variation -->
