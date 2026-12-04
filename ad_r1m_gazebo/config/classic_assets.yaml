@@ -1,0 +1,79 @@
+# Third-party Gazebo Classic model sets used by the factory and aws_office worlds.
+#
+# `sim_worlds.py fetch <world>` downloads the sets listed in that world's `assets` (worlds.yaml):
+# a shallow, sparse clone of each repo at the pinned commit, then only the listed folders are
+# copied to <config_dir>/assets/models/ and converted for Harmonic (port_classic_world.py).
+# Nothing here is stored in this repository or baked into the Docker image; see the licences.
+#
+#   repo / commit   where to download from (commit pinned for reproducible worlds)
+#   subdir          folder inside the repo that holds the models
+#   models          model folders to copy
+#   media           optional extra folder, copied as a pseudo-model so worlds can use model://<as>/
+sets:
+  gazebo_models:
+    repo: https://github.com/osrf/gazebo_models.git
+    commit: 8163eb4b5e7e21985c6591d1c0bfb56468c0093f
+    license: CC BY 3.0 (https://github.com/osrf/gazebo_models/blob/master/LICENSE)
+    subdir: .
+    models:
+      - arm_part
+      - coke_can
+      - control_console
+      - cordless_drill
+      - disk_part
+      - dumpster
+      - euro_pallet
+      - first_2015_trash_can
+      - grey_wall
+      - plastic_cup
+      - table
+      - tube_2_25cm
+      # construction_cone and construction_barrel are vendored in ad_r1m_gazebo/models
+
+  ariac:
+    repo: https://bitbucket.org/osrf/ariac.git
+    commit: 0fb5984fb2e7f75606c29b4a3a412a8283e933a5
+    license: Apache-2.0 (https://bitbucket.org/osrf/ariac/src/master/LICENSE)
+    subdir: osrf_gear/models
+    models:
+      - workcell
+      - workcell_bin
+      - shipping_container_ariac
+
+  servicesim:
+    repo: https://github.com/osrf/servicesim.git
+    commit: 57992bb0e47e4a28f94dbf44e8eed543d77fe039
+    license: Apache-2.0 (https://github.com/osrf/servicesim/blob/master/LICENSE)
+    subdir: servicesim_competition/models
+    models:
+      - bathroom_sink
+      - cafe_counter
+      - coffee_maker
+      - computer
+      - conference_table_large
+      - conference_table_small
+      - cubicle_corner
+      - cubicle_island
+      - cubicle_wall
+      - desk
+      - desk_chair
+      - dishwasher
+      - hangout_chair
+      - microwave
+      - mini_fridge
+      - office_box
+      - office_cafe_table
+      - office_chair
+      - office_couch
+      - office_desk
+      - office_lamp
+      - office_table
+      - reception_desk
+      - refrigerator
+      - toilet
+      - tv_stand
+      - wastebasket
+      - whiteboard
+    media:
+      from: servicesim_competition/media
+      as: servicesim_media

@@ -1,2 +1,3 @@
-# Downloaded world assets - run ./download_models.sh to fetch
+# Left over from older builds that downloaded world media here; now fetched at runtime with
+# `sim_worlds.py fetch aws_office` (see ../config/classic_assets.yaml)
 media/
