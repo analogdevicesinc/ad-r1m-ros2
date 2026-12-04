@@ -18,8 +18,9 @@ Note: This is a *high‑level overview*. Full setup instructions and detailed do
 - Isaac ROS Visual SLAM packages installed on your NVIDIA platform
 
 ### Simulation
-- Gazebo Ignition  
+- Gazebo Harmonic, on a PC (the easiest way is the Docker setup in `ad_r1m_gazebo/docker`)  
   A Gazebo model of AD‑R1M equipped with a Intel RealSense D435i is provided for testing AD‑R1M + Isaac ROS Visual SLAM functionality in simulation.
+  cuVSLAM itself always runs on the Orin; the PC only simulates the robot and the camera.
 
 All setup steps and requirements related to AD‑R1M and NVIDIA Isaac ROS Visual SLAM can be found on the official documentation page.
 
@@ -67,15 +68,33 @@ This starts all required RealSense and Isaac ROS Visual SLAM nodes.
 
 ### 2) Simulation
 
-- Connect the host computer (running Gazebo) to the AGX Orin via Ethernet.
+The PC simulates the robot with the RealSense (Gazebo Harmonic); the Orin runs cuVSLAM on the
+simulated images. The sim publishes exactly the topics `vslam_single_realsense.launch.py`
+subscribes to (`/camera/infra1/*`, `/camera/infra2/*`, `/camera/imu`, plus `/clock` and TF),
+so nothing changes on the Orin.
 
-- Launch the simulation on the host:
+- Connect the host computer (running Gazebo) to the AGX Orin, preferably via Ethernet
+  (the two 640x360 IR streams at 30 Hz are about 14 MB/s).
+
+- Both machines must use the same RMW, the same `ROS_DOMAIN_ID` and, with zenoh, connected
+  routers. See "Connecting to other machines" in `ad_r1m_gazebo/README.md`.
+
+- Launch the simulation on the host, with Docker:
 
 ```r
-    ros2 launch ad_r1m_perception_cuvslam robot_realsense_sim.launch.py \
-        local_models_path:=<path_to_your_models> \
-        world_name:=<your_world_name.world>
+    cd ad_r1m_gazebo/docker
+    ./sim.sh image                  # once
+    ./sim.sh up cuvslam_sim         # world: depot (textured, from Gazebo Fuel)
 ```
+
+  or without Docker (Gazebo Harmonic installed, workspace built):
+
+```r
+    ros2 launch ad_r1m_perception_cuvslam robot_realsense_sim.launch.py world:=depot
+```
+
+  Visual SLAM needs texture: flat-coloured worlds such as `empty` give it nothing to track.
+  `realsense_color:=true` / `realsense_depth:=true` also simulate the color and depth cameras.
 
 - On the NVIDIA Jetson AGX Orin, run the Docker container:
 
@@ -90,6 +109,13 @@ This starts all required RealSense and Isaac ROS Visual SLAM nodes.
     source install/setup.sh
     ros2 launch ad_r1m_perception_cuvslam vslam_single_realsense.launch.py
 ```
+
+- Check on the Orin: `ros2 topic hz /camera/infra1/image_raw` (about 30 Hz times the
+  simulation's real-time factor) and `ros2 run tf2_ros tf2_echo base_link camera_infra1_optical_frame`.
+
+Simulation files in this package (used only by the simulation, never on the Orin):
+`launch/robot_realsense_sim.launch.py`, `urdf/ad_r1m_realsense.urdf.xacro`, `urdf/_d435*.xacro`,
+`config/gz_bridge_realsense.yaml`, `config/realsense_sim.rviz`.
 
 ## Configuration
 Configuration files for RealSense cameras and Isaac ROS Visual SLAM parameters can be found in **config/**. 

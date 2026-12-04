@@ -3,21 +3,36 @@
 10) AD-R1M Gazebo simulation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-This simulation also includes a Intel\ |reg| RealSense\ |tm| D435i gazebo plugin which is mounted in front of the AD-R1M platform.
+This simulation includes an Intel\ |reg| RealSense\ |tm| D435i (two infrared cameras and the IMU, optionally color and depth) mounted in front of the AD-R1M platform.
 
 **Running gazebo simulation**
 
+The simulation (Gazebo Harmonic) runs on a PC; NVIDIA\ |reg| Isaac\ |tm| ROS Visual SLAM runs on
+the NVIDIA\ |reg| Jetson\ |tm| AGX Orin. The simulated camera publishes the same topics the Orin
+launch file subscribes to (``/camera/infra1/*``, ``/camera/infra2/*``, ``/camera/imu``), so
+nothing changes on the Orin.
+
+With Docker on the PC (see :ref:`gazebo-simulation-docker`):
+
 .. code-block:: bash
 
-    ros2 launch ad_r1m_cuvslam robot_realsense_sim.launch.py local_models_path:=<path_to_your_models> world_name=<your_world_name.world>
+    cd ad-r1m-ros2/ad_r1m_gazebo/docker
+    ./sim.sh image              # once
+    ./sim.sh up cuvslam_sim     # RealSense robot in the textured "depot" world
 
-This launch file ensures Gazebo can find local models in this workspace. This helps resolve errors like 
-"Unable to find uri[model://some_model]" by adding the  repository's `models/` folder to GAZEBO_MODEL_PATH.
+Without Docker (Gazebo Harmonic installed and the workspace built):
 
-You can find plenty of worlds and models at https://github.com/leonhartyao/gazebo_models_worlds_collection. Just download the repository 
-inside your workspace and load any of the available worlds.
+.. code-block:: bash
 
-The gazebo simulation can be run on any PC while the NVIDIA\ |reg| Isaac\ |tm| ROS Visual SLAM can be run only on a NVIDIA Isaac ROS compliant setup.
+    ros2 launch ad_r1m_perception_cuvslam robot_realsense_sim.launch.py world:=depot
+
+Visual SLAM needs texture to track: use textured worlds such as ``depot``, not flat-coloured
+ones such as ``empty``. Other worlds can be imported with ``./sim.sh worlds import`` (Gazebo
+Classic worlds, for example from https://github.com/leonhartyao/gazebo_models_worlds_collection,
+are converted) or loaded from https://app.gazebosim.org.
+
+Both machines need the same RMW and ``ROS_DOMAIN_ID`` and, with zenoh, connected routers (see
+"Connecting to other machines" in ``ad_r1m_gazebo/README.md``). 
 
 On NVIDIA\ |reg| Jetson\ |tm| AGX Orin run the docker container in a new terminal:
 
@@ -31,7 +46,7 @@ Inside the Docker container launch Isaac ROS Visual SLAM:
 .. code-block:: bash
 
     source install/setup.sh
-    ros2 launch ad_r1m_cuvslam vslam_single_realsense.launch.py
+    ros2 launch ad_r1m_perception_cuvslam vslam_single_realsense.launch.py
 
 Bellow is an example of Isaac ROS Visual SLAM running with the AD-R1M + Intel RealSense D435i Gazebo simulation:
 
