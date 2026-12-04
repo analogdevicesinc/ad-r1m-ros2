@@ -1,0 +1,6 @@
+repositories:
+    # No Jazzy binary (no rosdep rule); used by the Nav2 controller in navigation_params.yaml
+    vector_pursuit_controller:
+        type: git
+        url: https://github.com/blackcoffeerobotics/vector_pursuit_controller.git
+        version: 3e6c7b744fa2814d6cec18a421c6069cacd9419b # jazzy branch

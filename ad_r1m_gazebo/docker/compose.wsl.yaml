@@ -1,0 +1,30 @@
+# GPU and display on WSL2 (WSLg), added by ./sim.sh when it runs under WSL.
+#
+# Mesa renders through the Windows GPU driver (D3D12) via /dev/dxg. Check inside `./sim.sh shell`
+# with `glxinfo -B`: "OpenGL renderer string: D3D12 (<your GPU>)" means it works, "llvmpipe" means
+# software rendering (slow, but it still works). Needs Docker Engine running inside the WSL
+# distro; with Docker Desktop, /dev/dxg and /usr/lib/wsl may not be available.
+
+x-wsl: &wsl
+  volumes:
+    - /mnt/wslg:/mnt/wslg
+    - /usr/lib/wsl:/usr/lib/wsl:ro
+  devices:
+    - /dev/dxg:/dev/dxg
+  environment:
+    WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:-wayland-0}
+    XDG_RUNTIME_DIR: /mnt/wslg/runtime-dir
+    PULSE_SERVER: unix:/mnt/wslg/PulseServer
+    LD_LIBRARY_PATH: /usr/lib/wsl/lib
+    GALLIUM_DRIVER: d3d12
+    # With several GPUs, pick one by name, e.g. NVIDIA or Intel
+    MESA_D3D12_DEFAULT_ADAPTER_NAME: ${MESA_D3D12_DEFAULT_ADAPTER_NAME:-}
+
+services:
+  sim: *wsl
+  sim_realsense: *wsl
+  gz_gui: *wsl
+  rviz: *wsl
+  teleop: *wsl
+  hil: *wsl
+  shell: *wsl

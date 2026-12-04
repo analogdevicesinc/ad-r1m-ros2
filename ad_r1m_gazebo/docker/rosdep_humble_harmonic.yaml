@@ -1,0 +1,7 @@
+ros_gz: {ubuntu: {jammy: [ros-humble-ros-gzharmonic]}}
+ros_gz_sim: {ubuntu: {jammy: [ros-humble-ros-gzharmonic-sim]}}
+ros_gz_bridge: {ubuntu: {jammy: [ros-humble-ros-gzharmonic-bridge]}}
+ros_gz_image: {ubuntu: {jammy: [ros-humble-ros-gzharmonic-image]}}
+ros_gz_interfaces: {ubuntu: {jammy: [ros-humble-ros-gzharmonic-interfaces]}}
+gz-sim8: {ubuntu: {jammy: [libgz-sim8-dev]}}
+gz-plugin2: {ubuntu: {jammy: [libgz-plugin2-dev]}}
