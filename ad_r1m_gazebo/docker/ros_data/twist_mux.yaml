@@ -1,0 +1,31 @@
+# Simulation config, mounted at /ros_data (see ad_r1m_gazebo/README.md).
+# Starting point: ad_r1m_gazebo/config/twist_mux_sim.yaml (robot channels + hil). Edit freely; restart the service to apply.
+# use_sim_time is set by the launch files, whatever this file says.
+
+# twist_mux for the simulation: the channels of ad_r1m_control/config/twist_mux.yaml plus `hil`
+# (IMU hardware-in-the-loop controller). Nobody publishes cmd_vel_hil outside the hil profile,
+# so the extra channel is harmless otherwise.
+/**/twist_mux:
+  ros__parameters:
+    topics:
+      joy:
+        topic: cmd_vel_joy
+        timeout: 0.1
+        priority: 50
+      hil:
+        topic: cmd_vel_hil
+        timeout: 0.5
+        priority: 45
+      keyboard:
+        topic: cmd_vel_keyboard
+        timeout: 0.5
+        priority: 40
+      nav:
+        topic: cmd_vel
+        timeout: 0.1
+        priority: 30
+    locks:
+      killswitch:
+        topic: killswitch
+        timeout: 0.0
+        priority: 255

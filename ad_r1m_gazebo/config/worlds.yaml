@@ -1,32 +1,36 @@
+# World registry for the AD-R1M simulation (see ad_r1m_gazebo/worlds.py).
+#
+# A user registry at <config_dir>/worlds.yaml (ros_data/worlds.yaml in Docker) is merged on top;
+# its entries win. `sim_worlds.py import` writes there.
+#
+# Keys per world:
+#   file    world file, relative to this package's worlds/ folder (user registry: <config_dir>/worlds/)
+#   url     instead of `file`: a Fuel world URL, loaded directly by gz sim
+#   spawn   robot spawn pose: x, y, z, R, P, Y (defaults 0)
+#   fuel    Fuel models the world includes; `sim_worlds.py fetch <world>` caches them for offline use
+#   assets  third-party model sets from config/classic_assets.yaml; fetch them before first use
+#   textured  true if the world has enough texture for visual SLAM (cuVSLAM)
 worlds:
   empty:
-    x: 0.0
-    y: 0.0
-    z: 0.0
-    R: 0.0
-    P: 0.0
-    Y: 0.0
+    file: empty.sdf
+    spawn: {x: 0.0, y: 0.0, z: 0.0, R: 0.0, P: 0.0, Y: 0.0}
 
   obstacles:
-    x: 0.0
-    y: 0.0
-    z: 0.0
-    R: 0.0
-    P: 0.0
-    Y: 0.0
+    file: obstacles.sdf
+    spawn: {x: 0.0, y: 0.0, z: 0.0, R: 0.0, P: 0.0, Y: 0.0}
+
+  depot:
+    file: depot.sdf
+    spawn: {x: 0.0, y: 0.0, z: 0.0, R: 0.0, P: 0.0, Y: 0.0}
+    fuel: [https://fuel.gazebosim.org/1.0/OpenRobotics/models/Depot]
+    textured: true
 
   factory:
-    x: 10.0
-    y: -2.5
-    z: 0.0
-    R: 0.0
-    P: 0.0
-    Y: 0.0
+    file: factory.sdf
+    spawn: {x: 10.0, y: -2.5, z: 0.0, R: 0.0, P: 0.0, Y: 0.0}
+    assets: [gazebo_models, ariac]
 
   aws_office:
-    x: -5.0
-    y: 3.0
-    z: 0.05
-    R: 0.0
-    P: 0.0
-    Y: 0.0
+    file: aws_office.sdf
+    spawn: {x: -5.0, y: 3.0, z: 0.05, R: 0.0, P: 0.0, Y: 0.0}
+    assets: [servicesim]

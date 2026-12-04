@@ -1,0 +1,28 @@
+# Build context filter for ad_r1m_gazebo/docker/Dockerfile (replaces the root .dockerignore for
+# this Dockerfile). Keeps the image small and free of user data and downloaded third-party assets.
+
+.git
+.pixi
+**/venv
+**/.venv
+**/_build
+**/__pycache__
+build
+install
+log
+
+# Not needed by the simulation image
+ad_r1m/doc
+system
+packaging
+docker
+ci
+
+# User data of the sim (mounted at runtime, never baked in)
+ad_r1m_gazebo/docker/ros_data
+
+# Downloaded models/media from older builds: only the vendored models go into the image
+ad_r1m_gazebo/models/*
+!ad_r1m_gazebo/models/construction_cone
+!ad_r1m_gazebo/models/construction_barrel
+ad_r1m_gazebo/worlds/media

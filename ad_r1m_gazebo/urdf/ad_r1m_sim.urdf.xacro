@@ -1,6 +1,8 @@
 <?xml version="1.0"?>
 <robot name="ad_r1m_sim" xmlns:xacro="http://www.ros.org/wiki/xacro">
     <xacro:arg name="robot_namespace" default="" />
+    <!-- ros2_control config; sim_bringup.launch.py passes <config_dir>/controllers.yaml if it exists -->
+    <xacro:arg name="controllers_file" default="$(find ad_r1m_control)/config/controllers.yaml" />
 
     <!-- Build prefix based on namespace --> 
     <xacro:property name="robot_namespace" value="$(arg robot_namespace)" />
@@ -13,10 +15,9 @@
     <xacro:include filename="$(find ad_r1m_description)/urdf/ad_r1m_base.urdf.xacro" />
     <xacro:ad_r1m_base prefix="${prefix}" use_sim="true" />
 
-    <!-- Bind gazebo_ros2_control to previously defined joints (e.g. left_wheel_joint) -->
-    <ros2_control name="GazeboSystem" type="system">
+    <ros2_control name="GZSimSystem" type="system">
         <hardware>
-            <plugin>gazebo_ros2_control/GazeboSystem</plugin>
+            <plugin>gz_ros2_control/GazeboSimSystem</plugin>
         </hardware>
         <joint name="left_wheel_joint">
             <command_interface name="velocity">
@@ -37,8 +38,8 @@
     </ros2_control>
 
     <gazebo>
-        <plugin name="gazebo_ros2_control" filename="libgazebo_ros2_control.so">
-            <parameters>$(find ad_r1m_control)/config/controllers.yaml</parameters>
+        <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+            <parameters>$(arg controllers_file)</parameters>
             <parameters>$(find ad_r1m_gazebo)/config/gaz_ros2_ctl_use_sim.yaml</parameters>
             <robot_param>robot_description</robot_param>
             <robot_param_node>robot_state_publisher</robot_param_node>

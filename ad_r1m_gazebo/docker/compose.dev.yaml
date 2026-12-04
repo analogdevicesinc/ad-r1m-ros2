@@ -1,0 +1,50 @@
+# Dev mode (./sim.sh up <preset> --dev): every service runs your working copy of the repository
+# instead of the code baked into the image.
+#
+# - Image: ad-r1m-sim:<distro>-dev (dependencies only; `./sim.sh image --dev` builds it).
+# - Your repo is mounted at /ros2_ws/src/ad_r1m_ros2; `./sim.sh build` runs colcon in the container
+#   (--symlink-install: after that, edits to launch/config/xacro/Python files only need a restart).
+# - build/, install/ and log/ live in named volumes, not in your repo: the container runs as root
+#   and would otherwise leave root-owned files behind. One set of volumes per ROS distro.
+#
+# Compose merges these volumes with the ones in compose.yaml (by container path).
+
+x-dev: &dev
+  image: ${SIM_DEV_IMAGE:-ad-r1m-sim:${ROS_DISTRO:-humble}-dev}
+  volumes:
+    - ../../:/ros2_ws/src/ad_r1m_ros2
+    - ws_build:/ros2_ws/build
+    - ws_install:/ros2_ws/install
+    - ws_log:/ros2_ws/log
+
+services:
+  zenoh_router: *dev
+  sim: *dev
+  sim_realsense: *dev
+  gz_gui: *dev
+  rviz: *dev
+  teleop: *dev
+  static_map_odom: *dev
+  map_server_blind: *dev
+  localization_amcl: *dev
+  slam: *dev
+  nav: *dev
+  hil: *dev
+  shell: *dev
+  teleop_keyboard: *dev
+  save_map: *dev
+  worlds: *dev
+  zenoh_config: *dev
+
+  build:
+    <<: *dev
+    profiles: [oneoff]
+    working_dir: /ros2_ws
+    command: >
+      bash -c 'colcon build --symlink-install --packages-up-to $${SIM_PACKAGES}
+      --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF'
+
+volumes:
+  ws_build: {name: "ad-r1m-sim-ws-build-${ROS_DISTRO:-humble}"}
+  ws_install: {name: "ad-r1m-sim-ws-install-${ROS_DISTRO:-humble}"}
+  ws_log: {name: "ad-r1m-sim-ws-log-${ROS_DISTRO:-humble}"}

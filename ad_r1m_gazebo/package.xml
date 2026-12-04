@@ -3,27 +3,45 @@
 <package format="3">
   <name>ad_r1m_gazebo</name>
   <version>0.1.0</version>
-  <description>AD-R1M simulated robot in Gazebo Classic</description>
+  <description>AD-R1M simulated robot in Gazebo Harmonic</description>
   <maintainer email="SDP_Enablement@analog.com">Analog Devices, Inc.</maintainer>
   <license>Apache-2.0</license>
+  <license>CC-BY-3.0</license> <!-- vendored models/construction_*, see THIRD_PARTY_ASSETS.md -->
 
   <author email="laurentiu.popa@analog.com">Laurentiu Popa</author>
   <author email="ioan.dragomir@analog.com">Ioan Dragomir</author>
 
   <!-- Build Tools -->
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
 
   <!-- AD-R1M base packages -->
   <exec_depend>ad_r1m_description</exec_depend>
   <exec_depend>ad_r1m_control</exec_depend>
+  <exec_depend>ad_r1m_navigation</exec_depend>
 
-  <!-- Gazebo -->
-  <exec_depend>gazebo_ros_pkgs</exec_depend>
-  <exec_depend>gazebo_ros2_control</exec_depend>
+  <!-- Gazebo Harmonic -->
+  <exec_depend>ros_gz</exec_depend>
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+  <exec_depend>gz_ros2_control</exec_depend>
+
+  <!-- Robot bringup in the simulation -->
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>twist_mux</exec_depend>
+  <exec_depend>robot_localization</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>git</exec_depend> <!-- sim_worlds.py fetch -->
 
   <!-- Simulator UI -->
   <exec_depend>rviz2</exec_depend>
   <exec_depend>teleop_twist_keyboard</exec_depend>
+  <exec_depend>xterm</exec_depend>      <!-- teleop and HIL windows -->
+  <exec_depend>mesa-utils</exec_depend> <!-- glxinfo, to check which GPU renders -->
 
   <!-- Testing Dependencies -->
   <test_depend>ament_lint_auto</test_depend>

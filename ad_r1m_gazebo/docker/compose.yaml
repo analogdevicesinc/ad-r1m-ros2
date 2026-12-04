@@ -1,0 +1,283 @@
+# AD-R1M simulation: docker compose services and profiles. See ad_r1m_gazebo/README.md.
+#
+# Same pattern as the robot (system/rpi5/.../default-config/compose.yaml), but every robot profile
+# also starts the simulated robot, so ONE profile gives a complete, working stack:
+#
+#   sim          Gazebo + robot: robot_state_publisher, spawn, bridge, controllers, twist_mux, EKF
+#   loc_blind    sim + dead reckoning (static map->odom + empty map, like the robot's loc_blind)
+#   loc_amcl     sim + map_server + AMCL on maps/<WORLD>.yaml
+#   slam         sim + slam_toolbox (mapping)
+#   nav_blind    loc_blind + Nav2       nav_amcl  loc_amcl + Nav2       nav_slam  slam + Nav2
+#   nav          sim + Nav2 only: add one of loc_blind / loc_amcl / slam for map->odom
+#   hil          sim + IMU hardware-in-the-loop nodes (Madgwick + HIL controller)
+#   cuvslam_sim  the RealSense robot instead of `sim`, for cuVSLAM running on the Orin
+# Add-ons: gui (Gazebo GUI + RViz), teleop (keyboard teleop window),
+#          rmw_zenoh_cpp (zenoh router; added automatically from RMW_IMPLEMENTATION by sim.sh).
+# One-offs (docker compose run --rm <name>): shell, teleop_keyboard, save_map, worlds, zenoh_config
+# Layers on a running simulation (./sim.sh add): `up --no-deps <service>...` starts only those
+# services; a second `up` with robot profiles would take over (and maybe recreate) the simulator.
+#
+# ./sim.sh wraps all of this (presets, GPU/WSL detection, X11 access). Direct use:
+#   docker compose --env-file sim.env --profile rmw_zenoh_cpp --profile slam --profile gui up
+
+name: ad-r1m-sim
+
+x-robot-profiles: &robot_profiles [sim, loc_blind, loc_amcl, slam, nav, nav_blind, nav_amcl, nav_slam, hil]
+
+x-ros-env: &ros_env
+  RMW_IMPLEMENTATION: ${RMW_IMPLEMENTATION:-rmw_zenoh_cpp}
+  ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-42}
+  ROS_LOCALHOST_ONLY: ${ROS_LOCALHOST_ONLY:-0}
+  CYCLONEDDS_URI: ${CYCLONEDDS_URI:-}          # empty = Cyclone's defaults
+  GZ_PARTITION: ${GZ_PARTITION:-ad_r1m_sim}
+  GZ_IP: ${GZ_IP:-127.0.0.1}
+  ROBOT_NAMESPACE: ${ROBOT_NAMESPACE:-}
+  RCUTILS_COLORIZED_OUTPUT: "1"
+  # rmw_zenoh: where the nodes find the router (the defaults are rmw_zenoh's own: localhost:7447).
+  # Other RMWs ignore it.
+  ZENOH_CONFIG_OVERRIDE: 'connect/endpoints=["tcp/${ZENOH_ROUTER_IP:-localhost}:${ZENOH_ROUTER_PORT:-7447}"]'
+
+x-gui-env: &gui_env
+  DISPLAY: ${DISPLAY:-:0}
+  QT_X11_NO_MITSHM: "1"
+  XDG_RUNTIME_DIR: /tmp/runtime-root
+
+x-data-volumes: &data_volumes
+  - ${SIM_DATA_DIR:-./ros_data}:/ros_data
+  - ${SIM_DATA_DIR:-./ros_data}/log:/root/.ros/log
+
+x-gui-volumes: &gui_volumes
+  - ${SIM_DATA_DIR:-./ros_data}:/ros_data
+  - ${SIM_DATA_DIR:-./ros_data}/log:/root/.ros/log
+  - gz_cache:/root/.gz
+  - /tmp/.X11-unix:/tmp/.X11-unix
+
+x-base: &base
+  image: ${SIM_IMAGE:-ad-r1m-sim:${ROS_DISTRO:-humble}}
+  network_mode: host
+  ipc: host
+  pid: host
+  stop_signal: SIGINT          # ros2 launch shuts down cleanly on SIGINT
+  stop_grace_period: 20s
+
+x-service: &service
+  <<: *base
+  depends_on:
+    zenoh_router: {condition: service_started, required: false}
+
+# Services that need the simulated robot wait until it is fully up (healthcheck below)
+x-after-sim: &after_sim
+  zenoh_router: {condition: service_started, required: false}
+  sim: {condition: service_healthy, required: false}
+  sim_realsense: {condition: service_healthy, required: false}
+
+# "Healthy" = the EKF publishes odometry/filtered: Gazebo, spawn, controllers and EKF all run
+x-sim-health: &sim_health
+  test: ["CMD", "sim-healthcheck"]
+  interval: 10s
+  timeout: 15s
+  retries: 60
+  start_period: 30s
+
+services:
+  zenoh_router:
+    <<: *base
+    profiles: [rmw_zenoh_cpp]
+    # ZENOH_ROUTER_CONFIG (e.g. /ros_data/zenoh/router.json5) connects this router to another
+    # machine, e.g. the Orin; `./sim.sh zenoh-config` creates an editable copy of the default.
+    # It listens on ZENOH_ROUTER_PORT on all interfaces (this replaces the listen endpoints of
+    # that file; rmw_zenoh's default is tcp/[::]:7447).
+    command: >
+      bash -c 'if [ -n "$$ZENOH_ROUTER_CONFIG" ]; then export ZENOH_ROUTER_CONFIG_URI="$$ZENOH_ROUTER_CONFIG"; fi;
+      exec ros2 run rmw_zenoh_cpp rmw_zenohd'
+    environment:
+      <<: *ros_env
+      ZENOH_ROUTER_CONFIG: ${ZENOH_ROUTER_CONFIG:-}
+      ZENOH_CONFIG_OVERRIDE: 'listen/endpoints=["tcp/[::]:${ZENOH_ROUTER_PORT:-7447}"]'
+    volumes: *data_volumes
+
+  # -- Simulated robots (one of them runs) ---------------------------------------------------------
+
+  sim:
+    <<: *service
+    profiles: *robot_profiles
+    command: >
+      ros2 launch ad_r1m_gazebo sim_bringup.launch.py
+      world:=${WORLD:-empty} config_dir:=/ros_data ${ROBOT_NAMESPACE:+namespace:=${ROBOT_NAMESPACE:-}}
+      gui:=false rviz:=false teleop:=false headless_rendering:=${HEADLESS:-false}
+    environment: {<<: [*ros_env, *gui_env]}   # the server renders the sensors: display/GPU too
+    volumes: *gui_volumes
+    healthcheck: *sim_health
+
+  sim_realsense:
+    <<: *service
+    profiles: [cuvslam_sim]
+    command: >
+      ros2 launch ad_r1m_perception_cuvslam robot_realsense_sim.launch.py
+      world:=${WORLD:-depot} config_dir:=/ros_data ${ROBOT_NAMESPACE:+namespace:=${ROBOT_NAMESPACE:-}}
+      gui:=false rviz:=false teleop:=false headless_rendering:=${HEADLESS:-false}
+      realsense_color:=${REALSENSE_COLOR:-false} realsense_depth:=${REALSENSE_DEPTH:-false}
+    environment: {<<: [*ros_env, *gui_env]}
+    volumes: *gui_volumes
+    healthcheck: *sim_health
+
+  # -- User interface: opens once the simulated robot is up (the Gazebo GUI shows a black,
+  # "not responding" window while it waits for a server) -------------------------------------------
+
+  gz_gui:
+    <<: *base
+    profiles: [gui]
+    command: ros2 launch ad_r1m_gazebo gz_gui.launch.py config_dir:=/ros_data
+    environment: {<<: [*ros_env, *gui_env]}
+    volumes: *gui_volumes
+    depends_on: *after_sim
+
+  rviz:
+    <<: *base
+    profiles: [gui]
+    command: >
+      ros2 launch ad_r1m_gazebo rviz.launch.py
+      ${RVIZ_CONFIG:+rviz_config:=${RVIZ_CONFIG:-}} ${ROBOT_NAMESPACE:+namespace:=${ROBOT_NAMESPACE:-}}
+    environment: {<<: [*ros_env, *gui_env]}
+    volumes: *gui_volumes
+    depends_on: *after_sim
+
+  teleop:
+    <<: *base
+    profiles: [teleop]
+    command: ros2 launch ad_r1m_gazebo teleopt.launch.py ${ROBOT_NAMESPACE:+namespace:=${ROBOT_NAMESPACE:-}}
+    environment: {<<: [*ros_env, *gui_env]}
+    volumes: *gui_volumes
+    depends_on: *after_sim
+
+  # -- Localization, mapping, navigation (the robot's ad_r1m_navigation launch files) ------------
+
+  static_map_odom:
+    <<: *base
+    profiles: [loc_blind, nav_blind]
+    command: >
+      ros2 run tf2_ros static_transform_publisher
+      --frame-id map --child-frame-id ${ROBOT_NAMESPACE:+${ROBOT_NAMESPACE:-}/}odom
+      --ros-args -p use_sim_time:=true
+    environment: *ros_env
+    volumes: *data_volumes
+    depends_on: *after_sim
+
+  map_server_blind:
+    <<: *base
+    profiles: [loc_blind, nav_blind]
+    command: >
+      ros2 launch ad_r1m_navigation map_server_launch.py use_sim_time:=true
+      map:=/ros_data/maps/empty300.yaml params_file:=/ros_data/navigation_params.yaml
+      ${ROBOT_NAMESPACE:+namespace:=${ROBOT_NAMESPACE:-}}
+    environment: *ros_env
+    volumes: *data_volumes
+    depends_on: *after_sim
+
+  localization_amcl:
+    <<: *base
+    profiles: [loc_amcl, nav_amcl]
+    command: >
+      ros2 launch ad_r1m_navigation localization_launch.py use_sim_time:=true
+      map:=${SIM_MAP:-/ros_data/maps/${WORLD:-empty}.yaml}
+      params_file:=/ros_data/navigation_params.yaml
+      initial_pose_x:=${AMCL_X:-0.0} initial_pose_y:=${AMCL_Y:-0.0} initial_pose_yaw:=${AMCL_YAW:-0.0}
+      ${ROBOT_NAMESPACE:+namespace:=${ROBOT_NAMESPACE:-}}
+    environment: *ros_env
+    volumes: *data_volumes
+    depends_on: *after_sim
+
+  slam:
+    <<: *base
+    profiles: [slam, nav_slam]
+    # ad_r1m_navigation/launch/online_async_launch.py with use_sim_time:=true (and, on Jazzy,
+    # slam_toolbox configured and activated as a lifecycle node; see sim_slam.launch.py)
+    command: >
+      ros2 launch ad_r1m_gazebo sim_slam.launch.py
+      params_file:=/ros_data/mapper_params_online_async.yaml ${ROBOT_NAMESPACE:+namespace:=${ROBOT_NAMESPACE:-}}
+    environment: *ros_env
+    volumes: *data_volumes
+    depends_on: *after_sim
+
+  nav:
+    <<: *base
+    profiles: [nav, nav_blind, nav_amcl, nav_slam]
+    # ad_r1m_navigation/launch/navigation_launch.py with use_sim_time:=true (and, on Jazzy, the
+    # params adapted to Jazzy's Nav2; see ad_r1m_gazebo/launch/sim_navigation.launch.py)
+    command: >
+      ros2 launch ad_r1m_gazebo sim_navigation.launch.py
+      params_file:=/ros_data/navigation_params.yaml ${ROBOT_NAMESPACE:+namespace:=${ROBOT_NAMESPACE:-}}
+    environment: *ros_env
+    volumes: *data_volumes
+    depends_on: *after_sim
+
+  # -- IMU hardware-in-the-loop ---------------------------------------------------------------------
+
+  hil:
+    <<: *base
+    profiles: [hil]
+    command: >
+      ros2 launch ad_r1m_examples hil_nodes.launch.py imu_raw_topic:=${HIL_IMU_TOPIC:-/camera1/imu}
+    environment: {<<: [*ros_env, *gui_env]}    # the controller opens an xterm
+    volumes: *gui_volumes
+    depends_on: *after_sim
+
+  # -- One-off actions: docker compose run --rm <name> ----------------------------------------------
+
+  shell:
+    <<: *service
+    profiles: [oneoff]
+    command: bash
+    stdin_open: true
+    tty: true
+    environment: {<<: [*ros_env, *gui_env]}
+    volumes: *gui_volumes
+
+  teleop_keyboard:
+    <<: *service
+    profiles: [oneoff]
+    # Jazzy's diff_drive_controller only accepts TwistStamped
+    command: >
+      bash -c 'stamped=false; [[ "$$ROS_DISTRO" > humble ]] && stamped=true;
+      exec ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args
+      -r cmd_vel:=cmd_vel_keyboard -p stamped:=$$stamped -p use_sim_time:=true
+      ${ROBOT_NAMESPACE:+-r __ns:=/${ROBOT_NAMESPACE:-}}'
+    stdin_open: true
+    tty: true
+    environment: *ros_env
+    volumes: *data_volumes
+
+  save_map:
+    <<: *service
+    profiles: [oneoff]
+    command: >
+      bash -c 'mkdir -p /ros_data/maps/saved &&
+      ros2 run nav2_map_server map_saver_cli
+      -f "/ros_data/maps/saved/$${MAP_NAME:-map_$$(date -u +%Y%m%d_%H%M%S)}"
+      --ros-args -p use_sim_time:=true'
+    environment:
+      <<: *ros_env
+      MAP_NAME: ${MAP_NAME:-}
+    volumes: *data_volumes
+
+  worlds:
+    <<: *base
+    profiles: [oneoff]
+    entrypoint: ["/ros_entrypoint.sh", "ros2", "run", "ad_r1m_gazebo", "sim_worlds.py",
+                 "--data-dir", "/ros_data"]
+    command: ["list"]
+    environment: *ros_env
+    volumes: *gui_volumes      # /ros_data and the Fuel cache
+
+  zenoh_config:
+    <<: *base
+    profiles: [oneoff]
+    command: >
+      bash -c 'mkdir -p /ros_data/zenoh;
+      src=$$(ros2 pkg prefix rmw_zenoh_cpp)/share/rmw_zenoh_cpp/config/DEFAULT_RMW_ZENOH_ROUTER_CONFIG.json5;
+      if [ -f /ros_data/zenoh/router.json5 ]; then echo "/ros_data/zenoh/router.json5 exists, not overwritten";
+      else cp "$$src" /ros_data/zenoh/router.json5 && echo "Created ros_data/zenoh/router.json5 from $$src"; fi'
+    volumes: *data_volumes
+
+volumes:
+  gz_cache:        # Gazebo Fuel downloads (~/.gz): survive restarts and image rebuilds

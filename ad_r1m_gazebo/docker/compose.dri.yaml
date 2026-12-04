@@ -1,0 +1,13 @@
+# Intel/AMD GPU on native Linux (Mesa, /dev/dri), added by ./sim.sh when /dev/dri exists and no
+# NVIDIA runtime is found. Check inside `./sim.sh shell` with `glxinfo -B`.
+
+x-dri: &dri
+  devices:
+    - /dev/dri:/dev/dri
+
+services:
+  sim: *dri
+  sim_realsense: *dri
+  gz_gui: *dri
+  rviz: *dri
+  shell: *dri

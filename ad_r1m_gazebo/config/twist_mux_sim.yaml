@@ -1,6 +1,13 @@
+# twist_mux for the simulation: the channels of ad_r1m_control/config/twist_mux.yaml plus `hil`
+# (IMU hardware-in-the-loop controller). Nobody publishes cmd_vel_hil outside the hil profile,
+# so the extra channel is harmless otherwise.
 /**/twist_mux:
   ros__parameters:
     topics:
+      joy:
+        topic: cmd_vel_joy
+        timeout: 0.1
+        priority: 50
       hil:
         topic: cmd_vel_hil
         timeout: 0.5

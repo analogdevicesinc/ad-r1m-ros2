@@ -1,8 +1,13 @@
-# All models are downloaded via ./download_models.sh
-# See script header for sources and licenses
+# Only the vendored models below are tracked (see ../THIRD_PARTY_ASSETS.md). Third-party models
+# for the factory/aws_office worlds are fetched at runtime with `sim_worlds.py fetch <world>`
+# (sources and licences: ../config/classic_assets.yaml); older builds downloaded them here.
 
 # Ignore all model directories
-*/
+/*/
 
 # Keep this gitignore
 !.gitignore
+
+# Adding cone and barrel models to repo
+!construction_cone/
+!construction_barrel/

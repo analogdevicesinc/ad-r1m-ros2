@@ -3,7 +3,9 @@
 AD-R1M Gazebo Simulation with Docker
 ====================================
 
-Run the AD-R1M Gazebo Classic simulation in a container on Linux or Windows.
+Run the AD-R1M Gazebo Harmonic simulation inside Docker on Linux or Windows. You can choose between multiple use cases such as: driving, dead reckoning, AMCL, SLAM, navigation, IMU hardware-in-the-loop
+or the Intel\ |reg| RealSense\ |tm| robot for cuVSLAM. For more details regarding Docker container setup and how to use the AD-R1M Gazebo simulator inside Docker reffer to 
+``ad_r1m_gazebo/README.md`` in the official AD-R1M repository: https://github.com/analogdevicesinc/ad-r1m-ros2.
 
 .. contents:: Table of Contents
    :depth: 2
@@ -77,152 +79,116 @@ Prerequisites
 Get the image
 -------------
 
-**Option A: Pull from Cloudsmith**
-
-Requires Cloudsmith credentials. Log in first:
-
-.. code-block:: bash
-
-   docker login docker.cloudsmith.io
-   docker pull docker.cloudsmith.io/adi/adrd-common/ad-r1m:sim-humble-nightly
-
-**Option B: Build locally**
+The simulation has its own image, ``ad-r1m-sim``, built from
+``ad_r1m_gazebo/docker/Dockerfile`` (separate from the robot images). Build it once:
 
 .. code-block:: bash
 
    git clone https://github.com/analogdevicesinc/ad-r1m-ros2.git
-   cd ad-r1m-ros2
-   docker buildx build . \
-       -f docker/Dockerfile \
-       --target dev \
-       --build-arg BUILD_PACKAGES=ad_r1m_sim \
-       -t ad-r1m:sim-humble-base
-
-Add ``xterm`` for the integrated teleop window:
-
-.. code-block:: bash
-
-   echo 'FROM ad-r1m:sim-humble-base' > docker/Dockerfile.xterm
-   echo 'RUN apt-get update && apt-get install -y --no-install-recommends xterm && rm -rf /var/lib/apt/lists/*' >> docker/Dockerfile.xterm
-   docker buildx build . -f docker/Dockerfile.xterm -t ad-r1m:sim-humble
-
-.. tip::
-
-   On Windows, clone under ``~/`` inside WSL — ``/mnt/c/`` is much
-   slower for Docker I/O.
+   cd ad-r1m-ros2/ad_r1m_gazebo/docker
+   ./sim.sh doctor # checks Docker, display and GPU
+   ./sim.sh image # ad-r1m-sim:humble; add --distro jazzy for Jazzy image build
 
 .. _docker-sim-run:
 
-Run the simulation
-------------------
+Run the simulation (Quick start)
+---------------------------------
 
-**Step 1: Set image variable**
+Pick a preset (sim, nav_amcl, nav_slam etc.). Each one starts everything it needs, including the simulated robot (Gazebo,
+controllers, twist_mux, EKF), the Gazebo GUI, RViz and a teleop window. ``Ctrl-C`` stops
+it.
+Alternatively, you can run ``./sim.sh down`` to kill all simulation related containers
 
-.. code-block:: bash
-
-   # If using Cloudsmith image:
-   IMAGE=docker.cloudsmith.io/adi/adrd-common/ad-r1m:sim-humble-nightly
-   # If built locally with xterm:
-   IMAGE=ad-r1m:sim-humble
-
-**Step 2: Allow X11 access (Linux only, skip on WSL)**
+Bellow we show a complete set of commands that get you from starting a simulation inside a world to building a map and navigating inside it (this example is for the Jazzy image but the same commands apply for Humble ``--distro humble``).
+1) Start plain simulation inside a world:
 
 .. code-block:: bash
 
-   xhost +local:docker
+   ./sim.sh up sim --world depot --distro jazzy
 
-**Step 3: Launch Gazebo**
-
-.. code-block:: bash
-
-   docker run --rm -it \
-       -e DISPLAY \
-       --net=host --ipc=host --pid=host \
-       -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
-       -v /dev/shm:/dev/shm \
-       $IMAGE \
-       ros2 launch ad_r1m_gazebo launch_sim.launch.py
-
-Gazebo and RViz open. If using the locally built image with xterm, a teleop
-window also opens.
-
-.. figure:: /res/ad-r1m-launch-sim.gif
+.. figure:: /res/sim_up_sim_jazzy.gif
    :align: center
    :width: 80%
 
-.. note::
-
-   If using the Cloudsmith image or the base image without xterm, launch
-   teleop in a separate terminal:
-
-   .. code-block:: bash
-
-      docker run --rm -it --net=host --ipc=host --pid=host \
-          $IMAGE \
-          ros2 run teleop_twist_keyboard teleop_twist_keyboard
-
-Teleop keys:
-
-.. code-block:: text
-
-      u    i    o
-      j    k    l
-      m    ,    .
-
-   q/z : increase/decrease max speeds by 10%
-
-**Step 4: Launch localization** (new terminal)
+2) Start add SLAM as a new layer for the already started container:
 
 .. code-block:: bash
 
-   docker run --rm -it --net=host --ipc=host --pid=host \
-       -v $(pwd)/ad_r1m_navigation:/ros2_ws/ros_data:ro \
-       $IMAGE \
-       ros2 launch ad_r1m_navigation localization_launch.py \
-       use_sim_time:=true \
-       params_file:=/ros2_ws/ros_data/config/nav2_params_sim.yaml \
-       map:=/ros2_ws/ros_data/maps/world.yaml
+   ./sim.sh add slam
 
-.. figure:: /res/ad-r1m-loc-sim.gif
+.. figure:: /res/sim_add_slam_jazzy.gif
    :align: center
    :width: 80%
 
-**Step 5: Launch navigation** (new terminal)
+3) After building the map, save it (it saves as ``depot`` under ``ad_r1m_gazebo/docker/ros_data/maps/saved/``) and stop the container running SLAM:
 
 .. code-block:: bash
 
-   docker run --rm -it --net=host --ipc=host --pid=host \
-       -v $(pwd)/ad_r1m_navigation:/ros2_ws/ros_data:ro \
-       $IMAGE \
-       ros2 launch ad_r1m_navigation navigation_launch.py \
-       use_sim_time:=true \
-       params_file:=/ros2_ws/ros_data/config/nav2_params_sim.yaml
+   ./sim.sh save-map depot
+   ./sim.sh stop slam
 
-.. figure:: /res/ad-r1m-nav-sim.gif
+Start the AMCL using the previously built map (maps located in ``ad_r1m_gazebo/docker/ros_data/`` need the relative path to the ``.yaml`` file):
+
+.. code-block:: bash
+
+   ./sim.sh add amcl --map maps/saved/depot.yaml -d # -d: runs the container in detached mode
+
+.. figure:: /res/sim_add_amcl_jazzy.gif
    :align: center
    :width: 80%
 
-.. tip::
+4) Start navigation:
 
-   Mounting the config directory lets you edit parameters locally and
-   restart the container without rebuilding.
+.. code-block:: bash
 
-Troubleshooting
----------------
+   ./sim.sh add nav
 
-**"BuildKit is enabled but the buildx component is missing"**
-    You have ``docker.io`` instead of ``docker-ce``. Reinstall from the
-    official Docker repository.
+.. figure:: /res/sim_add_nav_jazzy.gif
+   :align: center
+   :width: 80%
 
-**Gazebo/RViz blank or "Copy mode" (Windows/WSL)**
-    Run ``wsl --update && wsl --shutdown`` from PowerShell, then retry.
-    If still broken, add ``-e LIBGL_ALWAYS_SOFTWARE=1`` to docker run.
+If you already have a map, steps (1)-(4) can be run using the ``up`` option with ``nav`` preset:
 
-**"cannot open display"**
-    Run ``xhost +local:docker`` (Linux) or verify ``$DISPLAY`` is ``:0`` (WSL).
+.. code-block:: bash
 
-**Containers can't see each other**
-    All containers must use ``--net=host --ipc=host --pid=host``.
+   ./sim.sh up nav --world depot --map maps/saved/depot.yaml --distro jazzy
+
+
+Brief list of available presets: ``sim``, ``dead_reckoning``, ``amcl``, ``slam``, ``nav_dead_reckoning``, ``nav_amcl``,
+``nav_slam``, ``hil`` and ``cuvslam_sim``. 
+
+Useful options: ``--world <name>``, ``--distro jazzy``, ``--headless``, ``-d`` (detached), ``logs``, ``down``, ``help``.
+
+To add localization, SLAM or Nav2 to a simulation that is already running, without restarting
+it, use ``add`` in a second terminal. ``Ctrl-C`` there stops only that layer:
+
+.. code-block:: bash
+
+   ./sim.sh up sim --world factory          # terminal 1
+   ./sim.sh add nav_amcl                    # terminal 2: AMCL + Nav2 on the running simulation
+
+Available layers: ``dead_reckoning``, ``amcl``, ``slam``, ``nav``, ``nav_dead_reckoning``, ``nav_amcl``,
+``nav_slam`` and ``hil``. Running ``./sim.sh stop <layer>`` stops the specified layer, while ``./sim.sh down`` stops everything.
+While a simulation runs, ``./sim.sh up`` refuses to start a second simulation environment.
+
+
+Configuration and worlds
+------------------------
+
+The configuration is in ``ad_r1m_gazebo/docker/ros_data`` (mounted at ``/ros_data``, similarly to the real AD-R1M): ``ekf.yaml``, ``twist_mux.yaml``, ``navigation_params.yaml``,
+``mapper_params_online_async.yaml`` and the maps. Edit a the necessary configuration file and restart (no rebuild needed).
+
+Using a custom world:
+
+.. code-block:: bash
+
+   ./sim.sh worlds list # Available worlds
+   ./sim.sh worlds import ~/my_world.sdf # Add your own (Gazebo Classic worlds are converted)
+   ./sim.sh up slam --world my_world # Running simulation using my_world
+
+To run your working copy of the repository instead of the code in the image (no rebuild after
+editing launch or config files): ``./sim.sh image --dev``, ``./sim.sh build``, then add ``--dev``
+to ``./sim.sh up``.
 
 See also
 --------

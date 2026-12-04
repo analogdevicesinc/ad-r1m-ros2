@@ -1,0 +1,11 @@
+# User world registry, merged on top of ad_r1m_gazebo/config/worlds.yaml.
+# Written by `./sim.sh worlds import ...`; you can also edit it by hand (same keys as the package
+# file). Example:
+#
+# worlds:
+#   my_lab:
+#     file: my_lab/my_lab.sdf          # relative to ros_data/worlds/
+#     spawn: {x: 1.0, y: 0.5, z: 0.0, Y: 1.57}
+#   tugbot_depot:
+#     url: https://fuel.gazebosim.org/1.0/OpenRobotics/worlds/Tugbot depot
+worlds: {}

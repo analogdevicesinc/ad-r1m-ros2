@@ -21,7 +21,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
 
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import Twist, TwistStamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Imu
 
@@ -64,6 +64,8 @@ class ImuHilController(Node):
         self.declare_parameter('linear_speed', 0.25)
         self.declare_parameter('control_rate', 50.0)
         self.declare_parameter('log_rate', 1.0)
+        # Jazzy's diff_drive_controller (and twist_mux with use_stamped) need TwistStamped
+        self.declare_parameter('stamped', False)
 
         imu_topic = self.get_parameter('imu_topic').value
         odom_topic = self.get_parameter('odom_topic').value
@@ -73,6 +75,7 @@ class ImuHilController(Node):
         self.linear_speed = self.get_parameter('linear_speed').value
         control_rate = self.get_parameter('control_rate').value
         log_rate = self.get_parameter('log_rate').value
+        self._stamped = self.get_parameter('stamped').value
 
         # ── State ──
         self._imu_yaw = None
@@ -97,7 +100,8 @@ class ImuHilController(Node):
         self.create_subscription(Odometry, odom_topic, self._odom_cb, 10)
 
         # ── Publisher ──
-        self._cmd_pub = self.create_publisher(Twist, cmd_vel_topic, 10)
+        self._cmd_pub = self.create_publisher(
+            TwistStamped if self._stamped else Twist, cmd_vel_topic, 10)
 
         # ── Control loop timer ──
         self._timer = self.create_timer(1.0 / control_rate, self._control_loop)
@@ -167,7 +171,14 @@ class ImuHilController(Node):
             self._last_error = error
             self._last_cmd_az = angular_z
 
-        self._cmd_pub.publish(twist)
+        if self._stamped:
+            stamped = TwistStamped()
+            stamped.header.stamp = self.get_clock().now().to_msg()
+            stamped.header.frame_id = 'base_link'
+            stamped.twist = twist
+            self._cmd_pub.publish(stamped)
+        else:
+            self._cmd_pub.publish(twist)
 
     # ── Keyboard reader (runs in a daemon thread) ──
 

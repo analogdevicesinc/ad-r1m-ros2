@@ -1,0 +1,8 @@
+# Runtime data of the simulation: never committed
+log/
+maps/saved/
+assets/
+worlds/
+models/
+zenoh/
+import/

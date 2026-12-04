@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Cyclone DDS (rmw_cyclonedds_cpp) on this PC only: loopback interface, with multicast.
+  Use it with CYCLONEDDS_URI=file:///ros_data/cyclonedds_localhost.xml in sim.env.
+
+  Needed on WSL with mirrored networking, where Cyclone's automatic interface choice hangs.
+  Unlike ROS_LOCALHOST_ONLY=1 (loopback without multicast), it has no limit of about 10 ROS
+  processes per PC, which the simulation with its windows exceeds. Nothing leaves this PC.
+-->
+<CycloneDDS>
+  <Domain>
+    <General>
+      <Interfaces>
+        <NetworkInterface name="lo" multicast="true"/>
+      </Interfaces>
+    </General>
+  </Domain>
+</CycloneDDS>
