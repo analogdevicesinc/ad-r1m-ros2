@@ -1,3 +1,4 @@
+from ad_r1m_gazebo import compat
 from launch import LaunchDescription
 from launch_ros.actions import Node, PushRosNamespace
 from launch.substitutions import LaunchConfiguration
@@ -22,14 +23,15 @@ def generate_launch_description():
     )
 
     # Create teleop_twist_keyboard node
+    # Jazzy's diff_drive_controller only accepts TwistStamped, so teleop publishes stamped there
     teleop_keyboard_node = Node(
         package='teleop_twist_keyboard',
         executable='teleop_twist_keyboard',
         name='teleop_twist_keyboard',
         output='screen',
-        prefix='xterm -e',
-        parameters=[{'use_sim_time': use_sim_time}],
-        remappings=[('/cmd_vel', 'cmd_vel_keyboard')]
+        prefix='xterm -T "AD-R1M teleop" -e',
+        parameters=[{'use_sim_time': use_sim_time, 'stamped': compat.uses_stamped_twist()}],
+        remappings=[('/cmd_vel', 'cmd_vel_keyboard'), ('cmd_vel', 'cmd_vel_keyboard')]
     )
 
     # Group node under namespace

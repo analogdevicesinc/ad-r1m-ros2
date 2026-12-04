@@ -1,0 +1,51 @@
+# ros_gz_bridge configuration for the base AD-R1M robot (gz-transport -> ROS).
+#
+# Relative ROS names get the bridge node's namespace, so a namespaced robot keeps working.
+# gz topic names come from the <topic> of each sensor in ad_r1m_description/urdf/_*.xacro.
+# `lazy: true` only subscribes on the gz side while a ROS node subscribes (saves CPU for images).
+# The ToF topics use the same names as the real robot (/cam1/point_cloud, /cam1/camera_info).
+
+- ros_topic_name: /clock            # absolute: must never get a namespace
+  gz_topic_name: clock
+  ros_type_name: rosgraph_msgs/msg/Clock
+  gz_type_name: gz.msgs.Clock
+  direction: GZ_TO_ROS
+
+- ros_topic_name: imu
+  gz_topic_name: imu
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: gz.msgs.IMU
+  direction: GZ_TO_ROS
+
+- ros_topic_name: scan
+  gz_topic_name: scan
+  ros_type_name: sensor_msgs/msg/LaserScan
+  gz_type_name: gz.msgs.LaserScan
+  direction: GZ_TO_ROS
+
+- ros_topic_name: cam1/camera_info
+  gz_topic_name: cam1/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+
+- ros_topic_name: cam1/depth_image
+  gz_topic_name: cam1/depth_image
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: cam1/image
+  gz_topic_name: cam1/image
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: cam1/point_cloud
+  gz_topic_name: cam1/points
+  ros_type_name: sensor_msgs/msg/PointCloud2
+  gz_type_name: gz.msgs.PointCloudPacked
+  direction: GZ_TO_ROS
+  lazy: true
