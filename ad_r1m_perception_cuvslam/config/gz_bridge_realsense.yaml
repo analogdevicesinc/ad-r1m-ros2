@@ -1,0 +1,64 @@
+# ros_gz_bridge configuration for the simulated RealSense D435i (gz-transport -> ROS).
+# Loaded by launch/robot_realsense_sim.launch.py next to ad_r1m_gazebo/config/gz_bridge.yaml.
+#
+# The names are what vslam_single_realsense.launch.py remaps cuVSLAM to on the Orin, so nothing
+# changes there. IR images and the IMU are not lazy: cuVSLAM needs them continuously.
+# Color and depth only exist with realsense_color:=true / realsense_depth:=true.
+
+- ros_topic_name: camera/infra1/image_raw
+  gz_topic_name: camera/infra1/image_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+
+- ros_topic_name: camera/infra1/camera_info
+  gz_topic_name: camera/infra1/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+
+- ros_topic_name: camera/infra2/image_raw
+  gz_topic_name: camera/infra2/image_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+
+- ros_topic_name: camera/infra2/camera_info
+  gz_topic_name: camera/infra2/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+
+- ros_topic_name: camera/imu
+  gz_topic_name: camera/imu
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: gz.msgs.IMU
+  direction: GZ_TO_ROS
+
+- ros_topic_name: camera/color/image_raw
+  gz_topic_name: camera/color/image_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: camera/color/camera_info
+  gz_topic_name: camera/color/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: camera/depth/image_raw
+  gz_topic_name: camera/depth/image_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: camera/depth/camera_info
+  gz_topic_name: camera/depth/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+  lazy: true

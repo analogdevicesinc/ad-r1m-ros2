@@ -1,171 +1,85 @@
+"""
+Simulated AD-R1M with a RealSense D435i, for running cuVSLAM on the Orin (Gazebo Harmonic).
+
+Runs on the PC: Gazebo, the robot with the RealSense (urdf/ad_r1m_realsense.urdf.xacro), its
+bridges, the controllers, twist_mux, the EKF, RViz and a teleop window. It is
+ad_r1m_gazebo/launch/sim_bringup.launch.py with the RealSense robot and an extra bridge.
+
+cuVSLAM is NOT started here: on the Orin run
+  ros2 launch ad_r1m_perception_cuvslam vslam_single_realsense.launch.py
+which subscribes to /camera/infra1/*, /camera/infra2/* and /camera/imu published by this sim.
+
+Visual SLAM needs texture: the default world is `depot` (PBR textures, from Gazebo Fuel).
+"""
+
 import os
 
 from ament_index_python.packages import get_package_share_directory
-
 from launch import LaunchDescription
-from launch.actions import (
-    DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
-)
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
-from launch_ros.actions import Node
+PASS_THROUGH = ['config_dir', 'namespace', 'gui', 'headless_rendering', 'rviz', 'teleop',
+                'sensor_fusion', 'x', 'y', 'z', 'yaw']
 
 
-def setup_gazebo(context, *args, **kwargs):
-    from launch.logging import get_logger
-    logger = get_logger('robot_realsense_sim')
+def launch_setup(context, *args, **kwargs):
+    cuvslam_share = get_package_share_directory('ad_r1m_perception_cuvslam')
+    gazebo_share = get_package_share_directory('ad_r1m_gazebo')
 
-    package_name_gazebo = 'ad_r1m_gazebo'
-    package_name_cuvslam = 'ad_r1m_perception_cuvslam'
+    def arg(name):
+        return LaunchConfiguration(name).perform(context)
 
-    local_models_path = os.path.expanduser(
-        LaunchConfiguration('local_models_path').perform(context))
-    world_name = os.path.expanduser(
-        LaunchConfiguration('world_name').perform(context))
+    # Old arguments (Gazebo Classic version of this file) still work:
+    #   world_name:=<file>  and  local_models_path:=<dir>/models (worlds in <dir>/worlds)
+    world = arg('world_name') or arg('world')
+    local_models_path = os.path.expanduser(arg('local_models_path'))
+    extra_paths = [p for p in (local_models_path, arg('extra_resource_paths')) if p]
+    if local_models_path and arg('world_name') and not os.path.isabs(world):
+        world = os.path.join(local_models_path.replace('/models', '/worlds'), world)
 
-    actions = []
+    xacro_args = (f'realsense_color:={arg("realsense_color")} '
+                  f'realsense_depth:={arg("realsense_depth")}')
 
-    if os.path.isabs(world_name):
-        world_file = world_name
-    elif local_models_path:
-        world_file = os.path.join(
-            local_models_path.replace('/models', '/worlds'), world_name)
-    else:
-        world_file = os.path.join(get_package_share_directory(
-            package_name_cuvslam), 'worlds', world_name)
-
-    if local_models_path:
-        if not os.path.isdir(local_models_path):
-            logger.warning(
-                f'local_models_path does not exist: {local_models_path}')
-        existing = os.environ.get('GAZEBO_MODEL_PATH', '')
-        if existing:
-            os.environ['GAZEBO_MODEL_PATH'] = \
-                local_models_path + os.pathsep + existing
-        else:
-            os.environ['GAZEBO_MODEL_PATH'] = local_models_path
-        os.environ['GAZEBO_MODEL_DATABASE_URI'] = ''
-        logger.info(
-            f"GAZEBO_MODEL_PATH={os.environ['GAZEBO_MODEL_PATH']}")
-
-    if not os.path.isfile(world_file):
-        logger.warning(
-            f'World file not found: {world_file} — '
-            'Gazebo will load an empty world.')
-
-    logger.info(f'Loading world: {world_file}')
-
-    gazebo_params_file = os.path.join(get_package_share_directory(
-        package_name_gazebo), 'config', 'gazebo_params.yaml')
-
-    actions.append(IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([os.path.join(
-            get_package_share_directory('gazebo_ros'),
-            'launch', 'gazebo.launch.py')]),
-        launch_arguments={
-            'extra_gazebo_args': '--ros-args --params-file ' + gazebo_params_file,
-            'world': world_file,
-        }.items()
-    ))
-
-    return actions
+    launch_arguments = {name: arg(name) for name in PASS_THROUGH}
+    launch_arguments.update({
+        'world': world,
+        'robot_xacro': os.path.join(cuvslam_share, 'urdf', 'ad_r1m_realsense.urdf.xacro'),
+        'xacro_args': xacro_args,
+        'extra_bridge_config': os.path.join(cuvslam_share, 'config', 'gz_bridge_realsense.yaml'),
+        'rviz_config': arg('rviz_config') or os.path.join(cuvslam_share, 'config',
+                                                          'realsense_sim.rviz'),
+        'extra_resource_paths': os.pathsep.join(extra_paths),
+    })
+    return [IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(gazebo_share, 'launch',
+                                                   'sim_bringup.launch.py')),
+        launch_arguments=launch_arguments.items(),
+    )]
 
 
 def generate_launch_description():
-    package_name_control = 'ad_r1m_control'
-    package_name_gazebo = 'ad_r1m_gazebo'
-    package_name_rviz = 'ad_r1m_description'
-    package_name_cuvslam = 'ad_r1m_perception_cuvslam'
-
-    local_models_arg = DeclareLaunchArgument(
-        'local_models_path',
-        default_value='',
-        description='Path to local Gazebo models directory '
-                    '(e.g. ~/tudor_ws/gazebo_models_worlds_collection/models). '
-                    'When set, GAZEBO_MODEL_PATH is updated and world files '
-                    'are loaded from a sibling worlds/ directory. '
-                    'When empty, worlds from the package are used.')
-
-    world_name_arg = DeclareLaunchArgument(
-        'world_name',
-        default_value='obstacles.world',
-        description='Name of the world file to load in Gazebo')
-
-    rsp = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([os.path.join(
-            get_package_share_directory(
-                package_name_cuvslam), 'launch', 'rsp_realsense.launch.py'
-        )]), launch_arguments={'use_sim_time': 'true'}.items()
-    )
-
-    twist_mux_params = os.path.join(get_package_share_directory(
-        package_name_control), 'config', 'twist_mux.yaml')
-    twist_mux = Node(
-        package='twist_mux',
-        executable='twist_mux',
-        parameters=[twist_mux_params, {'use_sim_time': True}],
-        remappings=[
-            ('/cmd_vel_out', '/diff_drive_controller/cmd_vel_unstamped')]
-    )
-
-    teleop_twist_keyboard = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([os.path.join(
-            get_package_share_directory(
-                package_name_gazebo), 'launch', 'teleopt.launch.py'
-        )]), launch_arguments={'use_sim_time': 'true'}.items()
-    )
-
-    spawn_entity = Node(package='gazebo_ros', executable='spawn_entity.py',
-                        arguments=['-topic', 'robot_description',
-                                   '-entity', 'ardagv',
-                                   '-x', '0.0',
-                                   '-y', '0.0',
-                                   '-z', '0.2',
-                                   '-Y', '0.0',
-                                   '-timeout', '120'],
-                        output='screen')
-
-    diff_drive_spawner = Node(
-        package='controller_manager',
-        executable='spawner',
-        arguments=['diff_drive_controller'],
-    )
-
-    joint_broad_spawner = Node(
-        package='controller_manager',
-        executable='spawner',
-        arguments=['joint_state_broadcaster'],
-    )
-
-    rviz = Node(
-        package='rviz2',
-        executable='rviz2',
-        arguments=['-d', os.path.join(get_package_share_directory(
-            package_name_rviz), 'rviz', 'main.rviz')],
-        parameters=[{'use_sim_time': True}],
-        output='screen'
-    )
-
-    robot_localization_node = Node(
-        package='robot_localization',
-        executable='ekf_node',
-        name='ekf_filter_node',
-        output='screen',
-        parameters=[os.path.join(get_package_share_directory(
-            package_name_control), 'config/ekf.yaml'), {'use_sim_time': True}]
-    )
-
-    return LaunchDescription([
-        local_models_arg,
-        world_name_arg,
-        rsp,
-        twist_mux,
-        teleop_twist_keyboard,
-        OpaqueFunction(function=setup_gazebo),
-        spawn_entity,
-        diff_drive_spawner,
-        joint_broad_spawner,
-        robot_localization_node,
-        # rviz,
-    ])
+    arguments = [
+        ('world', 'depot', 'Registry name, .sdf path or Fuel URL (textured worlds work best)'),
+        ('world_name', '', 'Old name for `world` (kept for existing commands)'),
+        ('local_models_path', '', 'Old: extra models folder (world_name is in ../worlds)'),
+        ('extra_resource_paths', '', 'Extra folders for GZ_SIM_RESOURCE_PATH'),
+        ('config_dir', '', 'Folder with config overrides (/ros_data in Docker)'),
+        ('namespace', '', 'Robot namespace'),
+        ('gui', 'true', 'Start the Gazebo GUI'),
+        ('headless_rendering', 'false', 'Render sensors without a display'),
+        ('rviz', 'true', 'Start RViz'),
+        ('rviz_config', '', 'RViz config (default: config/realsense_sim.rviz)'),
+        ('teleop', 'true', 'Open a keyboard teleop window'),
+        ('sensor_fusion', 'true', 'Start the EKF (odom -> base_link)'),
+        ('realsense_color', 'false', 'Also simulate the color camera'),
+        ('realsense_depth', 'false', 'Also simulate the depth camera'),
+        ('x', '', 'Spawn x (empty: from the world registry)'),
+        ('y', '', 'Spawn y'),
+        ('z', '', 'Spawn z'),
+        ('yaw', '', 'Spawn yaw'),
+    ]
+    return LaunchDescription(
+        [DeclareLaunchArgument(n, default_value=d, description=t) for n, d, t in arguments]
+        + [OpaqueFunction(function=launch_setup)])

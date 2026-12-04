@@ -6,10 +6,10 @@
   <xacro:include filename="$(find ad_r1m_perception_cuvslam)/urdf/_d435i_imu_modules.urdf.xacro"/>
   <xacro:include filename="$(find ad_r1m_perception_cuvslam)/urdf/_d435i_imu.gazebo.xacro"/>
 
-  <xacro:macro name="sensor_d435i" params="parent *origin name:=camera use_nominal_extrinsics:=true">
+  <xacro:macro name="sensor_d435i" params="parent *origin name:=camera use_nominal_extrinsics:=true enable_color:=false enable_depth:=false">
 
     <!-- D435 camera (with RGB, depth, IR sensors) -->
-    <xacro:sensor_d435 parent="${parent}" name="${name}">
+    <xacro:sensor_d435 parent="${parent}" name="${name}" enable_color="${enable_color}" enable_depth="${enable_depth}">
       <xacro:insert_block name="origin"/>
     </xacro:sensor_d435>
 

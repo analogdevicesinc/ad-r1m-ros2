@@ -1,19 +1,32 @@
 <?xml version="1.0"?>
+<!--
+  Simulated AD-R1M with a RealSense D435i on the front of the chassis (Gazebo Harmonic).
+  Used by launch/robot_realsense_sim.launch.py; on the Orin the real camera uses
+  single_realsense_calibration.urdf.xacro instead.
+-->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="ad_r1m_realsense">
     <xacro:arg name="robot_namespace" default="" />
-    <xacro:property name="chassis_length" value="0.585"/>
+    <!-- Extra RealSense streams (off like on the real robot; cuVSLAM only needs IR + IMU) -->
+    <xacro:arg name="realsense_color" default="false" />
+    <xacro:arg name="realsense_depth" default="false" />
 
+    <!-- Same values as ad_r1m_base.urdf.xacro (local to that macro, so repeated here) -->
+    <xacro:property name="chassis_length" value="0.59"/>
+    <xacro:property name="chassis_height" value="0.12"/>
 
-    <!-- Build prefix based on namespace --> 
+    <!-- Build prefix based on namespace -->
     <xacro:property name="robot_namespace" value="$(arg robot_namespace)" />
     <xacro:property name="prefix" value="${ robot_namespace + '/' if robot_namespace else '' }" />
 
-    <!-- Instantiate sim robot model (includes ad_r1m_base + gazebo_ros2_control) -->
+    <!-- Instantiate sim robot model (ad_r1m_base + gz_ros2_control) -->
     <xacro:include filename="$(find ad_r1m_gazebo)/urdf/ad_r1m_sim.urdf.xacro" />
 
-    <!-- Add realsense camera -->
+    <!-- Add realsense camera. The origin is the camera's bottom mounting screw and the chassis
+         frame is the centre of the chassis box: z = chassis_height/2 puts the camera on top of
+         the chassis (clear of the ToF below it), x = chassis_length/2 at its front edge. -->
     <xacro:include filename="$(find ad_r1m_perception_cuvslam)/urdf/_d435i.urdf.xacro"/>
-    <xacro:sensor_d435i parent="${prefix}chassis" name="camera">
-        <origin xyz="${chassis_length / 2} 0 0" rpy="0 0 0"/>
+    <xacro:sensor_d435i parent="${prefix}chassis" name="camera"
+                        enable_color="$(arg realsense_color)" enable_depth="$(arg realsense_depth)">
+        <origin xyz="${chassis_length / 2} 0 ${chassis_height / 2}" rpy="0 0 0"/>
     </xacro:sensor_d435i>
 </robot>

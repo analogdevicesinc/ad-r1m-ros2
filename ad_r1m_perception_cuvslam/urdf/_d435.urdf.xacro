@@ -5,7 +5,7 @@
   <xacro:include filename="$(find ad_r1m_perception_cuvslam)/urdf/_d435.gazebo.xacro"/>
 
 
-  <xacro:macro name="sensor_d435" params="name:=camera topics_ns:=camera parent *origin use_mesh:=true">
+  <xacro:macro name="sensor_d435" params="name:=camera topics_ns:=camera parent *origin use_mesh:=true enable_color:=false enable_depth:=false">
     <xacro:property name="M_PI" value="3.1415926535897931" />
   
     <!-- The following values are approximate, and the camera node
@@ -58,7 +58,8 @@
       <xacro:if value="${use_mesh}">
       <origin xyz="${d435_zero_depth_to_glass + d435_glass_to_front} ${-d435_cam_depth_py} 0" rpy="${M_PI/2} 0 ${M_PI/2}"/>
         <geometry>
-          <mesh filename="$(find ad_r1m_perception_cuvslam)/meshes/d435.dae" scale="1 1 1"/>
+          <!-- file:// URI: RViz only opens package:// and file:// (a bare path fails), Gazebo takes both -->
+          <mesh filename="file://$(find ad_r1m_perception_cuvslam)/meshes/d435.dae" scale="1 1 1"/>
         </geometry>
         </xacro:if>
          <xacro:unless value="${use_mesh}">
@@ -181,7 +182,9 @@
       infrared2_frame="${name}_infra2_frame" 
       left_ir_offset="${d435_cam_depth_to_left_ir_offset}" 
       right_ir_offset="${d435_cam_depth_to_right_ir_offset}" 
-      use_mesh="${use_mesh}"/>
+      use_mesh="${use_mesh}"
+      enable_color="${enable_color}"
+      enable_depth="${enable_depth}"/>
 
   </xacro:macro>
 </robot>

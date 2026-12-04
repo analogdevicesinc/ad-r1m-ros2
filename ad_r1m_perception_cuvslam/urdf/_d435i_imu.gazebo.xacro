@@ -1,27 +1,43 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://ros.org/wiki/xacro">
 
-  <!-- A Gazebo macro for simulating the D435i IMU -->
-  <xacro:macro name="gazebo_d435i_imu" params="camera_name reference_link accel_frame gyro_frame">
-    
-    <gazebo reference="${accel_frame}">
+  <!--
+    Gazebo Harmonic IMU for the simulated D435i (used only by the simulation URDFs).
+
+    The sensor is attached to the gyro *optical* frame and reports in that frame, so the data and
+    its header frame agree (the Classic version sat on the accel body frame but was labelled gyro
+    optical). It needs the world's Imu system. Like the real D435i, the accelerometer includes
+    gravity (about +9.81 m/s^2 along the up axis at rest).
+
+    Topic /camera/imu is what vslam_single_realsense.launch.py remaps visual_slam/imu to.
+    Noise: discrete stddev = noise density * sqrt(rate), with the densities from
+    config/cuvslam_single_realsense.yaml at 200 Hz:
+      gyro  1.5594e-4 rad/s/sqrt(Hz) -> 0.0022 rad/s
+      accel 2.4691e-3 m/s^2/sqrt(Hz) -> 0.035 m/s^2
+  -->
+  <!-- accel_frame kept for compatibility; reference_link is not used -->
+  <xacro:macro name="gazebo_d435i_imu" params="camera_name reference_link accel_frame gyro_frame
+                                               topics_ns:=camera rate:=200">
+    <gazebo reference="${gyro_frame}">
       <sensor name="${camera_name}_imu" type="imu">
-        <always_on>1</always_on>
-        <update_rate>200</update_rate>
-        <visualize>0</visualize>
-
-        <plugin name="camera" filename="libgazebo_ros_imu_sensor.so">
-          <ros>
-            <namespace>/camera</namespace>
-            <remapping>imu:=imu/data_raw</remapping>
-          </ros>
-          <!-- publish IMU data in accel frame (could use gyro too) -->
-          <frame_name>${gyro_frame}</frame_name>
-          <initial_orientation_as_reference>false</initial_orientation_as_reference>
-
-        </plugin>
+        <always_on>true</always_on>
+        <update_rate>${rate}</update_rate>
+        <visualize>false</visualize>
+        <topic>${topics_ns}/imu</topic>
+        <gz_frame_id>${gyro_frame}</gz_frame_id>
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0.0</mean><stddev>0.0022</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0.0</mean><stddev>0.0022</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0.0</mean><stddev>0.0022</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0.0</mean><stddev>0.035</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0.0</mean><stddev>0.035</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0.0</mean><stddev>0.035</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
       </sensor>
     </gazebo>
-
   </xacro:macro>
 </robot>
